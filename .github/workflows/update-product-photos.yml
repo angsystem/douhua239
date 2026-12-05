@@ -1,0 +1,40 @@
+name: Update product images only
+on:
+  push:
+    paths:
+      - '.github/workflows/update-product-photos.yml'
+permissions:
+  contents: write
+jobs:
+  update-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download supplied photos and replace only matching menu image URLs
+        run: |
+          python - <<'PY'
+          photos = {"M001":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/73edb6c8-59c4-4360-a0eb-8e29254090c7.webp","M002":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/ea5b2506-4df2-4f5a-987f-bfa4715845e7.webp","M003":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/e1f427fa-c77d-4ba2-a071-092502f1991f.webp","M004":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/0e723a63-8f02-464f-949a-3393e3be4cc2.webp","M006":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/207ef993-7c0a-4ae2-ace7-a09af60a4254.webp","M007":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/eedc1c40-7a34-4890-8f6d-1919c2186002.webp","M008":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/cf281c31-9128-414d-a620-e3a0d340cca6.webp","M009":"https://d2ol7oe51mr4n9.cloudfront.net/user_3KdU0FoDsR5R1nGoBwpDI0yJNDe/7160e6cb-ecee-483a-b1ad-66da92e40f03.webp"}
+          html_path = pathlib.Path('index.html')
+          html = html_path.read_text(encoding='utf-8')
+          out = pathlib.Path('assets/menu')
+          out.mkdir(parents=True, exist_ok=True)
+          for item_id, url in photos.items():
+              request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+              with urllib.request.urlopen(request, timeout=40) as response:
+                  data = response.read(6 * 1024 * 1024 + 1)
+              if not (12 < len(data) < 6 * 1024 * 1024 and data[:4] == b'RIFF' and data[8:12] == b'WEBP'):
+                  raise ValueError('Invalid WebP for ' + item_id)
+              image_path = out / (item_id + '.webp')
+              image_path.write_bytes(data)
+              pattern = re.compile(r'(data-menu-id="' + re.escape(item_id) + r'"[^>]*>.*?<img\b[^>]*\bsrc=")([^"]+)(")', re.S)
+              html, count = pattern.subn(lambda m: m.group(1) + str(image_path) + m.group(3), html, count=1)
+              if count != 1: raise ValueError('Menu item missing image: ' + item_id)
+              print(item_id, len(data), str(image_path))
+          html_path.write_text(html, encoding='utf-8')
+          PY
+      - name: Commit updated images and unchanged product information
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html assets/menu/
+          git diff --cached --quiet || (git commit -m 'Replace menu product photos without changing product information' && git push)
