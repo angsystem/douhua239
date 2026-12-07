@@ -164,7 +164,7 @@ main > section { min-block-size:calc(100svh - var(--section-top-offset)); }
   }, { passive: false });
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.altKey || event.metaKey || ignoreInput(event) ||
-        event.target.closest?.('button, input, a, select, textarea')) return;
+        event.target.closest?.('button, input, a, select, textarea, summary')) return;
     if (['Home', 'End', 'Tab'].includes(event.key)) {
       leaveForNavigation();
       return;
